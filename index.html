@@ -1,144 +1,363 @@
 <!DOCTYPE html>
-<html>
+<html lang="it">
 <head>
-  <title>Tracker Calcio Balilla</title>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#111827">
+  <title>Calcio Balilla Tracker</title>
+  <script>
+    try {
+      const savedTheme = localStorage.getItem('theme');
+      document.documentElement.dataset.theme = savedTheme || 'dark';
+    } catch (error) {
+      document.documentElement.dataset.theme = 'dark';
+    }
+  </script>
   <link rel="stylesheet" href="styles/main.css">
-  <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-app-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-firestore-compat.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <script src="scripts/players.js"></script>
   <script src="scripts/app.js" defer></script>
   <script src="scripts/stats.js" defer></script>
   <script src="scripts/ui.js" defer></script>
   <script src="scripts/teams.js" defer></script>
+  <script src="scripts/insights.js" defer></script>
 </head>
 <body>
-  <header>
-    <h1>Tracker Calcio Balilla</h1>
+  <header class="app-header">
+    <div class="header-inner">
+      <div class="header-copy">
+        <span class="eyebrow">Dashboard partita</span>
+        <h1>Calcio Balilla Tracker</h1>
+        <p>Registra le partite, monitora il ranking Elo e organizza le squadre.</p>
+      </div>
+      <div class="header-actions">
+        <div class="header-badge">
+          <span class="status-dot"></span>
+          Supabase online
+        </div>
+        <button
+          type="button"
+          id="theme-toggle"
+          class="theme-toggle"
+          aria-label="Attiva tema chiaro"
+          aria-pressed="true"
+        >
+          <span class="theme-icon" aria-hidden="true">☀</span>
+          <span class="theme-label">Tema chiaro</span>
+        </button>
+      </div>
+    </div>
   </header>
+
   <main>
-    <section class="form-panel">
-      <div class="form-header">
-        <h2>Inserisci nuova partita</h2>
+    <nav class="tab-navigation" aria-label="Sezioni applicazione">
+      <div class="tab-list" role="tablist" aria-label="Sezioni">
+        <button type="button" id="tab-match" class="tab-button" role="tab"
+          aria-selected="true" aria-controls="panel-match" data-tab-target="panel-match">
+          <span aria-hidden="true">＋</span> Partita
+        </button>
+        <button type="button" id="tab-stats" class="tab-button" role="tab"
+          aria-selected="false" aria-controls="panel-stats" data-tab-target="panel-stats">
+          <span aria-hidden="true">↗</span> Ranking
+        </button>
+        <button type="button" id="tab-insights" class="tab-button" role="tab"
+          aria-selected="false" aria-controls="panel-insights" data-tab-target="panel-insights">
+          <span aria-hidden="true">✦</span> Insights
+        </button>
+        <button type="button" id="tab-history" class="tab-button" role="tab"
+          aria-selected="false" aria-controls="panel-history" data-tab-target="panel-history">
+          <span aria-hidden="true">▤</span> Storico
+        </button>
+        <button type="button" id="tab-teams" class="tab-button" role="tab"
+          aria-selected="false" aria-controls="panel-teams" data-tab-target="panel-teams">
+          <span aria-hidden="true">◉</span> Squadre
+        </button>
+        <button type="button" id="tab-settings" class="tab-button" role="tab"
+          aria-selected="false" aria-controls="panel-settings" data-tab-target="panel-settings">
+          <span aria-hidden="true">⚙</span> Impostazioni
+        </button>
+      </div>
+    </nav>
+
+    <section id="panel-match" class="tab-panel form-panel" role="tabpanel"
+      aria-labelledby="tab-match">
+      <div class="section-heading">
+        <div>
+          <span class="eyebrow">Nuova partita</span>
+          <h2>Inserisci il risultato</h2>
+          <p class="section-description">Scegli i giocatori direttamente sul campo: le posizioni indicano il ruolo.</p>
+        </div>
         <div class="swap-controls">
-          <button type="button" id="swap-colors-btn">Scambia colori squadre</button>
-          <button type="button" id="swap-rosso-btn" class="swap-rosso">Scambia ruoli Rosso</button>
-          <button type="button" id="swap-blu-btn" class="swap-blu">Scambia ruoli Blu</button>
+          <button type="button" id="swap-colors-btn" class="secondary-button">Scambia colori</button>
+          <button type="button" id="swap-rosso-btn" class="secondary-button red-soft">Scambia Rosso</button>
+          <button type="button" id="swap-blu-btn" class="secondary-button blue-soft">Scambia Blu</button>
         </div>
       </div>
+
       <form id="match-form">
-        <div class="form-row">
-          <label for="rosso_att">Attaccante Rosso</label>
-          <select id="rosso_att" required>
-            <option value="">Seleziona...</option>
-          </select>
+        <div class="foosball-pitch">
+          <div class="pitch-line" aria-hidden="true"></div>
+          <div class="pitch-circle" aria-hidden="true"></div>
+          <div class="goal goal-left" aria-hidden="true"></div>
+          <div class="goal goal-right" aria-hidden="true"></div>
+
+          <div class="pitch-side-label red-side">Rosso</div>
+          <div class="pitch-side-label blue-side">Blu</div>
+
+          <div class="role-card role-red-att">
+            <span class="role-chip red-chip">ATT</span>
+            <label for="rosso_att">Attaccante Rosso</label>
+            <select id="rosso_att" name="rosso_att" required>
+              <option value="">Seleziona...</option>
+            </select>
+          </div>
+
+          <div class="role-card role-red-dif">
+            <span class="role-chip red-chip">DIF</span>
+            <label for="rosso_dif">Difensore Rosso</label>
+            <select id="rosso_dif" name="rosso_dif" required>
+              <option value="">Seleziona...</option>
+            </select>
+          </div>
+
+          <div class="role-card role-blue-att">
+            <span class="role-chip blue-chip">ATT</span>
+            <label for="blu_att">Attaccante Blu</label>
+            <select id="blu_att" name="blu_att" required>
+              <option value="">Seleziona...</option>
+            </select>
+          </div>
+
+          <div class="role-card role-blue-dif">
+            <span class="role-chip blue-chip">DIF</span>
+            <label for="blu_dif">Difensore Blu</label>
+            <select id="blu_dif" name="blu_dif" required>
+              <option value="">Seleziona...</option>
+            </select>
+          </div>
+
+          <div class="scoreboard" aria-label="Risultato partita">
+            <div class="score-label">Risultato</div>
+            <label for="gol_rosso" class="score-control red-score">
+              <span>Rosso</span>
+              <select id="gol_rosso" name="gol_rosso" required>
+                <option value="0">0</option>
+                <option value="1">1</option>
+                <option value="2">2</option>
+                <option value="3">3</option>
+                <option value="4">4</option>
+                <option value="5">5</option>
+                <option value="6">6</option>
+                <option value="7">7</option>
+                <option value="8">8</option>
+                <option value="9">9</option>
+                <option value="10">10</option>
+              </select>
+            </label>
+            <span class="score-divider">–</span>
+            <label for="gol_blu" class="score-control blue-score">
+              <span>Blu</span>
+              <select id="gol_blu" name="gol_blu" required>
+                <option value="0">0</option>
+                <option value="1">1</option>
+                <option value="2">2</option>
+                <option value="3">3</option>
+                <option value="4">4</option>
+                <option value="5">5</option>
+                <option value="6">6</option>
+                <option value="7">7</option>
+                <option value="8">8</option>
+                <option value="9">9</option>
+                <option value="10">10</option>
+              </select>
+            </label>
+          </div>
         </div>
-        <div class="form-row">
-          <label for="rosso_dif">Difensore Rosso</label>
-          <select id="rosso_dif" required>
-            <option value="">Seleziona...</option>
-          </select>
-        </div>
-        <div class="form-row">
-          <label for="blu_att">Attaccante Blu</label>
-          <select id="blu_att" required>
-            <option value="">Seleziona...</option>
-          </select>
-        </div>
-        <div class="form-row">
-          <label for="blu_dif">Difensore Blu</label>
-          <select id="blu_dif" required>
-            <option value="">Seleziona...</option>
-          </select>
-        </div>
-        <div class="form-row">
-          <label for="gol_rosso" class="rosso">Gol Rosso</label>
-          <select id="gol_rosso" required>
-            <option value="0">0</option>
-            <option value="1">1</option>
-            <option value="2">2</option>
-            <option value="3">3</option>
-            <option value="4">4</option>
-            <option value="5">5</option>
-            <option value="6">6</option>
-            <option value="7">7</option>
-            <option value="8">8</option>
-            <option value="9">9</option>
-            <option value="10">10</option>
-          </select>
-        </div>
-        <div class="form-row">
-          <label for="gol_blu" class="blu">Gol Blu</label>
-          <select id="gol_blu" required>
-           <option value="0">0</option>
-            <option value="1">1</option>
-            <option value="2">2</option>
-            <option value="3">3</option>
-            <option value="4">4</option>
-            <option value="5">5</option>
-            <option value="6">6</option>
-            <option value="7">7</option>
-            <option value="8">8</option>
-            <option value="9">9</option>
-            <option value="10">10</option>
-          </select>
-        </div>
-        <button type="submit">Salva partita</button>
+
+        <button type="submit" class="btn-primary submit-button">Salva partita</button>
       </form>
     </section>
-    <section id="stats-section">
-      <h2>Statistiche</h2>
-      <div style="margin-bottom:1em;">
-        <label for="campionato-select" style="font-weight:bold;">Filtra per campionato:</label>
-        <select id="campionato-select" style="padding:0.5em;font-size:1em;">
-          <option value="global">Campionato globale</option>
-          <!-- Le altre opzioni verranno aggiunte dinamicamente -->
-        </select>
-        <button id="gestisci-campionati-btn" style="margin-left:1em;">Gestisci campionati stagionali</button>
+
+    <section id="panel-stats" class="tab-panel content-panel" role="tabpanel"
+      aria-labelledby="tab-stats" hidden>
+      <div class="section-heading">
+        <div>
+          <span class="eyebrow">Analisi</span>
+          <h2>Statistiche e ranking Elo</h2>
+          <p class="section-description">Confronta le prestazioni nel campionato selezionato.</p>
+        </div>
+        <div class="filter-row">
+          <label for="campionato-select">Campionato
+            <select id="campionato-select">
+              <option value="global">Campionato globale</option>
+            </select>
+          </label>
+          <button id="gestisci-campionati-btn" class="secondary-button" type="button">
+            Gestisci campionati
+          </button>
+        </div>
       </div>
       <div id="stats-display"></div>
     </section>
-    <section id="matches-section">
-      <h2>Partite Salvate</h2>
-      <ul id="matches-list"></ul>
-      <!-- Inserire sotto la lista delle partite salvate -->
-      <div class="pagination" id="matches-pagination">
-        <button type="button" id="matches-prev" class="page-btn" aria-label="Pagina precedente">Pagina precedente</button>
-        <div class="page-indicator" id="matches-page-indicator">1 / 1</div>
-        <button type="button" id="matches-next" class="page-btn" aria-label="Pagina successiva">Pagina successiva</button>
+
+    <section id="panel-insights" class="tab-panel content-panel" role="tabpanel"
+      aria-labelledby="tab-insights" hidden>
+      <div class="section-heading">
+        <div>
+          <span class="eyebrow">Il lato curioso</span>
+          <h2>Insights e previsioni</h2>
+          <p class="section-description">Forma recente, rivali, ruoli migliori e pronostici goliardici.</p>
+        </div>
+      </div>
+
+      <div id="insights-summary" class="insights-summary"></div>
+
+      <div class="insights-grid">
+        <article class="insight-card player-insight-card">
+          <div class="insight-card-header">
+            <div>
+              <span class="insight-kicker">Scheda giocatore</span>
+              <h3>Come sta andando?</h3>
+            </div>
+            <label for="insights-player-select" class="sr-only">Giocatore</label>
+            <select id="insights-player-select" class="compact-select"></select>
+          </div>
+          <div id="player-insight-detail"></div>
+        </article>
+
+        <article class="insight-card">
+          <span class="insight-kicker">Duello personale</span>
+          <h3>Chi è il tuo nemesi?</h3>
+          <div class="head-to-head-controls">
+            <label for="h2h-player-select">Giocatore
+              <select id="h2h-player-select"></select>
+            </label>
+            <span class="versus-small">VS</span>
+            <label for="h2h-opponent-select">Avversario
+              <select id="h2h-opponent-select"></select>
+            </label>
+          </div>
+          <div id="head-to-head-detail"></div>
+        </article>
+      </div>
+
+      <article class="insight-card prediction-card">
+        <div class="insight-card-header">
+          <div>
+            <span class="insight-kicker">Simulatore goliardico</span>
+            <h3>Chi vincerà la prossima partita?</h3>
+          </div>
+          <span class="prediction-badge">Basato sull'Elo</span>
+        </div>
+        <div class="prediction-grid">
+          <div class="prediction-team red-prediction">
+            <span class="prediction-team-name">Squadra Rosso</span>
+            <label for="prediction-red-att">Attaccante
+              <select id="prediction-red-att"></select>
+            </label>
+            <label for="prediction-red-dif">Difensore
+              <select id="prediction-red-dif"></select>
+            </label>
+          </div>
+          <div class="prediction-team blue-prediction">
+            <span class="prediction-team-name">Squadra Blu</span>
+            <label for="prediction-blue-att">Attaccante
+              <select id="prediction-blue-att"></select>
+            </label>
+            <label for="prediction-blue-dif">Difensore
+              <select id="prediction-blue-dif"></select>
+            </label>
+          </div>
+        </div>
+        <button type="button" id="prediction-run-btn" class="btn-primary prediction-run">
+          Calcola pronostico
+        </button>
+        <div id="prediction-result" aria-live="polite"></div>
+      </article>
+
+      <div class="insights-grid insights-bottom-grid">
+        <article class="insight-card">
+          <span class="insight-kicker">Forma recente</span>
+          <h3>Le ultime cinque partite</h3>
+          <div id="recent-form-list"></div>
+        </article>
+        <article class="insight-card">
+          <span class="insight-kicker">Curiosità</span>
+          <h3>Classifica delle stranezze</h3>
+          <div id="goliardic-insights-list"></div>
+        </article>
       </div>
     </section>
-    <section class="squadre-panel">
-      <h2>Estrazione Squadre</h2>
+
+    <section id="panel-history" class="tab-panel content-panel" role="tabpanel"
+      aria-labelledby="tab-history" hidden>
+      <div class="section-heading">
+        <div>
+          <span class="eyebrow">Storico</span>
+          <h2>Partite salvate</h2>
+          <p class="section-description">Consulta rapidamente i risultati più recenti.</p>
+        </div>
+      </div>
+      <div id="matches-list"></div>
+      <div class="pagination" id="matches-pagination">
+        <button type="button" id="matches-prev" class="page-btn">Pagina precedente</button>
+        <div class="page-indicator" id="matches-page-indicator">1 / 1</div>
+        <button type="button" id="matches-next" class="page-btn">Pagina successiva</button>
+      </div>
+    </section>
+
+    <section id="panel-teams" class="tab-panel squadre-panel content-panel" role="tabpanel"
+      aria-labelledby="tab-teams" hidden>
+      <div class="section-heading">
+        <div>
+          <span class="eyebrow">Organizzazione</span>
+          <h2>Estrazione squadre</h2>
+          <p class="section-description">Seleziona i presenti e genera combinazioni equilibrate.</p>
+        </div>
+      </div>
       <form id="players-form">
-        <div id="players-list">
-          <!-- Qui verrà generata la lista dei giocatori con checkbox -->
-        </div>
-        <!-- Rimosso input e pulsanti che permettevano di aggiungere/modificare players.js -->
-        <div style="margin-bottom:1em;">
-          <!-- lascia solo il bottone per estrarre squadre -->
-        </div>
-        <div style="display:flex;gap:0.6rem;flex-wrap:wrap;">
-          <button type="button" id="draw-teams-btn">Estrai Squadre</button>
-          <button type="button" id="draw-teams-infame-btn" style="background:#d32f2f;color:#fff;border:none;border-radius:6px;padding:0.6em 1em;font-weight:600;">Estrai (infame)</button>
+        <div id="players-list"></div>
+        <div class="team-actions">
+          <button type="button" id="draw-teams-btn" class="btn-primary">Estrai squadre</button>
+          <button type="button" id="draw-teams-infame-btn" class="danger-button">
+            Estrai (infame)
+          </button>
         </div>
       </form>
       <div id="teams-result"></div>
     </section>
+
+    <section id="panel-settings" class="tab-panel content-panel" role="tabpanel"
+      aria-labelledby="tab-settings" hidden>
+      <div class="section-heading">
+        <div>
+          <span class="eyebrow">Gestione</span>
+          <h2>Impostazioni e comandi</h2>
+          <p class="section-description">Operazioni avanzate per mantenere dati e giocatori aggiornati.</p>
+        </div>
+      </div>
+      <div class="settings-grid">
+        <article class="setting-card">
+          <h3>Lista giocatori</h3>
+          <p>Ripristina la lista predefinita dei giocatori.</p>
+          <button id="sync-players-btn" class="secondary-button" type="button">
+            Sincronizza giocatori
+          </button>
+        </article>
+        <article class="setting-card">
+          <h3>Partite salvate</h3>
+          <p>Modifica o elimina le partite già registrate.</p>
+          <button id="edit-matches-btn" class="secondary-button" type="button">
+            Modifica partite
+          </button>
+        </article>
+      </div>
+    </section>
   </main>
 
-  <section id="advanced-commands" style="width:100%;box-sizing:border-box;">
-    <details style="max-width:1200px;margin:1.6em auto;padding:0.2em 1.2em;border-radius:10px;background:#fff;">
-      <summary style="font-weight:700;cursor:pointer;padding:0.6em 0.2em;">Comandi avanzati</summary>
-      <div style="padding:1em 0;">
-        <button id="sync-players-btn" class="btn-primary" type="button">Sincronizza lista (da defaults)</button>
-        <button id="edit-matches-btn" class="btn-primary" type="button" style="margin-left:0.6em;">Modifica partite</button>
-      </div>
-    </details>
-  </section>
-
   <footer>
-    <p>&copy; 2025 Calcio Balilla Tracker - V.1.4.2.</p>
+    <p>Calcio Balilla Tracker · Elo 1000 · K-factor 32</p>
   </footer>
 </body>
 </html>

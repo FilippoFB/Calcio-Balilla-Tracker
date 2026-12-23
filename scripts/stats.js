@@ -1,5 +1,61 @@
-// This file is responsible for statistical analysis of the match data.
-// It includes functions to calculate and display statistics such as win/loss ratios, average goals per match, and other relevant metrics.
+const ELO_INITIAL_RATING = 1000;
+const ELO_K_FACTOR = 32;
+
+function calculateEloRatings(matches) {
+    const sortedMatches = matches.slice().sort(
+        (a, b) => new Date(a.data_partita) - new Date(b.data_partita)
+    );
+    const ratings = {};
+    const timeline = new Map();
+
+    const ensurePlayer = player => {
+        if (!(player in ratings)) ratings[player] = ELO_INITIAL_RATING;
+    };
+
+    sortedMatches.forEach(match => {
+        const redPlayers = [match.rosso_att, match.rosso_dif];
+        const bluePlayers = [match.blu_att, match.blu_dif];
+        [...redPlayers, ...bluePlayers].forEach(ensurePlayer);
+
+        const before = { ...ratings };
+        const redWins = match.gol_rosso > match.gol_blu;
+        const blueWins = match.gol_blu > match.gol_rosso;
+
+        if (redWins || blueWins) {
+            const redOpponentRating = (
+                before[match.blu_att] + before[match.blu_dif]
+            ) / 2;
+            const blueOpponentRating = (
+                before[match.rosso_att] + before[match.rosso_dif]
+            ) / 2;
+
+            const updates = {};
+            redPlayers.forEach(player => {
+                const expected = 1 / (
+                    1 + 10 ** ((redOpponentRating - before[player]) / 400)
+                );
+                const result = redWins ? 1 : 0;
+                updates[player] = before[player] + ELO_K_FACTOR * (result - expected);
+            });
+
+            bluePlayers.forEach(player => {
+                const expected = 1 / (
+                    1 + 10 ** ((blueOpponentRating - before[player]) / 400)
+                );
+                const result = blueWins ? 1 : 0;
+                updates[player] = before[player] + ELO_K_FACTOR * (result - expected);
+            });
+
+            Object.assign(ratings, updates);
+        }
+        const date = new Date(match.data_partita).toISOString().split('T')[0];
+        timeline.set(date, { ...ratings });
+    });
+
+    return { ratings, timeline };
+}
+
+window.calculateEloRatings = calculateEloRatings;
 
 // Function to calculate win/loss ratios and advanced statistics
 async function calculateStatistics(matches) {
@@ -8,6 +64,7 @@ async function calculateStatistics(matches) {
         matches = matchesSnapshot.docs.map(doc => doc.data());
     }
 
+    const eloResult = calculateEloRatings(matches);
     let totalMatches = matches.length;
     let winsRosso = 0;
     let winsBlu = 0;
@@ -56,7 +113,8 @@ async function calculateStatistics(matches) {
         winsRosso,
         winsBlu,
         playerStats,
-        teamStats // <-- usa questo invece di teamWins
+        teamStats,
+        eloRatings: eloResult.ratings
     };
 }
 
@@ -73,6 +131,7 @@ async function displayStatistics(matches) {
         const loss = roles.attLoss + roles.difLoss;
         const winPerc = tot > 0 ? (win / tot) * 100 : 0;
         const lossPerc = tot > 0 ? (loss / tot) * 100 : 0;
+        const elo = stats.eloRatings[player] || ELO_INITIAL_RATING;
         return {
             player,
             attWin: roles.attWin,
@@ -83,7 +142,9 @@ async function displayStatistics(matches) {
             win,
             loss,
             winPerc,
-            lossPerc
+            lossPerc,
+            elo,
+            score: Math.round(elo)
         };
     });
 
@@ -218,18 +279,15 @@ async function displayStatistics(matches) {
         punteggio: (a, b) => b.score - a.score
     };
 
-    // Calcola punteggio per giocatori e squadre con la nuova formula:
-    // Punteggio = (((Vittorie - Sconfitte) / Partite giocate) * Math.log(Partite giocate + 1))*1000
     playerStatsArray.forEach(p => {
-        p.score = p.tot > 0
-            ? Math.round((((p.win - p.loss) / p.tot) * Math.log(p.tot + 1)) * 1000)
-            : 0;
+        p.score = Math.round(stats.eloRatings[p.player] || ELO_INITIAL_RATING);
     });
     teamsArray.forEach(t => {
-        const tot = t.win + t.loss;
-        t.score = tot > 0
-            ? Math.round((((t.win - t.loss) / tot) * Math.log(tot + 1)) * 1000)
-            : 0;
+        const [attacker, defender] = t.team.split(' (A) & ');
+        const defenderName = defender.replace(' (D)', '');
+        const attackerElo = stats.eloRatings[attacker] || ELO_INITIAL_RATING;
+        const defenderElo = stats.eloRatings[defenderName] || ELO_INITIAL_RATING;
+        t.score = Math.round((attackerElo + defenderElo) / 2);
     });
 
     // Dropdown per ordinamento
@@ -238,7 +296,7 @@ async function displayStatistics(matches) {
             <select id="player-sort">
                 <option value="percentuale">Percentuale vittorie</option>
                 <option value="vittorie">Numero vittorie</option>
-                <option value="punteggio" selected>Punteggio</option>
+                <option value="punteggio" selected>Elo</option>
             </select>
         </label>
     `;
@@ -247,7 +305,7 @@ async function displayStatistics(matches) {
             <select id="team-sort">
                 <option value="percentuale">Percentuale vittorie</option>
                 <option value="vittorie">Numero vittorie</option>
-                <option value="punteggio" selected>Punteggio</option>
+                <option value="punteggio" selected>Elo medio</option>
             </select>
         </label>
     `;
@@ -275,7 +333,7 @@ async function displayStatistics(matches) {
                         <th>Difesa V/S</th>
                         <th>Partite giocate</th>
                         <th>% Vittorie</th>
-                        <th>Punteggio</th>
+                        <th>Elo</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -318,7 +376,7 @@ async function displayStatistics(matches) {
                         <th>Sconfitte</th>
                         <th>Partite giocate</th>
                         <th>% Vittorie</th>
-                        <th>Punteggio</th>
+                        <th>Elo medio</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -370,79 +428,58 @@ async function displayStatistics(matches) {
         document.getElementById('team-table-wrap').innerHTML = renderTeamTable(e.target.value);
     });
 
-    // --- Grafico: costruzione dati e rendering Chart.js ---
-    // helper: ottiene lista di date (YYYY-MM-DD) ordinate asc e gruppa le partite per data
-    function groupMatchesByDate(matchesList) {
-      const map = new Map();
-      matchesList.slice().sort((a,b) => new Date(a.data_partita) - new Date(b.data_partita)).forEach(m => {
-        const d = (new Date(m.data_partita)).toISOString().split('T')[0];
-        if (!map.has(d)) map.set(d, []);
-        map.get(d).push(m);
-      });
-      return { dates: Array.from(map.keys()), byDate: map };
-    }
-
-    // costruisce serie cumulativa del "punteggio" per ciascun giocatore giorno per giorno
+    // Costruisce serie cumulative Elo per ciascun giocatore giorno per giorno.
     function buildPlayerTimeSeries(matchesList) {
-      const { dates, byDate } = groupMatchesByDate(matchesList);
-      // raccolgo tutti i giocatori apparsi nelle statistiche (o dalle match)
-      const playersSet = new Set();
-      matchesList.forEach(m => {
-        [m.rosso_att, m.rosso_dif, m.blu_att, m.blu_dif].forEach(p => { if (p) playersSet.add(p); });
-      });
-      const players = Array.from(playersSet).sort();
-
-      // accumulatore per ogni giocatore
-      const acc = {};
-      players.forEach(p => acc[p] = { attWin:0, attLoss:0, difWin:0, difLoss:0 });
-
-      // array per ogni player con valori giornalieri
+      const eloResult = calculateEloRatings(matchesList);
+      const dates = Array.from(eloResult.timeline.keys()).sort();
+      const players = Object.keys(eloResult.ratings).sort();
       const series = {};
-      players.forEach(p => series[p] = []);
 
-      // funzione di calcolo punteggio coerente con displayStatistics
-      function calcScore(obj) {
-        const attWin = obj.attWin || 0;
-        const attLoss = obj.attLoss || 0;
-        const difWin = obj.difWin || 0;
-        const difLoss = obj.difLoss || 0;
-        const win = attWin + difWin;
-        const loss = attLoss + difLoss;
-        const tot = win + loss;
-        return tot > 0 ? Math.round((((win - loss) / tot) * Math.log(tot + 1)) * 1000) : 0;
-      }
-
-      // itero le date in ordine asc e aggiorno accumulatori, poi calcolo score per ogni player
-      dates.forEach(date => {
-        const todays = byDate.get(date) || [];
-        todays.forEach(m => {
-          if (m.gol_rosso > m.gol_blu) {
-            // rossi vincono
-            acc[m.rosso_att].attWin++;
-            acc[m.rosso_dif].difWin++;
-            acc[m.blu_att].attLoss++;
-            acc[m.blu_dif].difLoss++;
-          } else if (m.gol_blu > m.gol_rosso) {
-            acc[m.blu_att].attWin++;
-            acc[m.blu_dif].difWin++;
-            acc[m.rosso_att].attLoss++;
-            acc[m.rosso_dif].difLoss++;
-          }
-          // pareggi non incidono (secondo logica esistente)
-        });
-        // dopo aggiornamenti del giorno, calcolo e push per tutti i player (se non hanno ancora partite, calcolo 0)
-        players.forEach(p => {
-          series[p].push(calcScore(acc[p]));
-        });
+      players.forEach(player => {
+        series[player] = dates.map(date => (
+          Math.round(eloResult.timeline.get(date)[player] || ELO_INITIAL_RATING)
+        ));
       });
 
       return { labels: dates, players, series };
     }
 
     let chartInstance = null;
+
+    function getChartThemeColors(theme) {
+      const isDark = theme === 'dark';
+      return {
+        text: isDark ? '#e5e7eb' : '#475467',
+        grid: isDark ? 'rgba(148, 163, 184, 0.18)' : 'rgba(71, 84, 103, 0.14)'
+      };
+    }
+
+    function applyChartTheme(chart, theme) {
+      if (!chart) return;
+      const colors = getChartThemeColors(theme);
+      chart.options.plugins.legend.labels.color = colors.text;
+      chart.options.scales.x.ticks.color = colors.text;
+      chart.options.scales.x.title.color = colors.text;
+      chart.options.scales.x.grid.color = colors.grid;
+      chart.options.scales.y.ticks.color = colors.text;
+      chart.options.scales.y.title.color = colors.text;
+      chart.options.scales.y.grid.color = colors.grid;
+      chart.update();
+    }
+
+    if (!window.playersChartThemeBound) {
+      window.playersChartThemeBound = true;
+      window.addEventListener('themechange', event => {
+        applyChartTheme(window.playersChartInstance, event.detail.theme);
+      });
+    }
+
     function renderPlayersChart(matchesList) {
       const ctx = document.getElementById('players-chart').getContext('2d');
       const ts = buildPlayerTimeSeries(matchesList);
+      const chartColors = getChartThemeColors(
+        document.documentElement.dataset.theme
+      );
       const palette = [
         '#1976d2','#d32f2f','#ffa000','#388e3c','#7b1fa2','#f57c00','#1976d2','#455a64'
       ];
@@ -457,6 +494,9 @@ async function displayStatistics(matches) {
       }));
 
       // distruggi chart precedente se esiste
+      if (window.playersChartInstance) {
+        try { window.playersChartInstance.destroy(); } catch(e){/*ignore*/ }
+      }
       if (chartInstance) {
         try { chartInstance.destroy(); } catch(e){/*ignore*/ }
       }
@@ -472,22 +512,41 @@ async function displayStatistics(matches) {
           interaction: { mode: 'index', intersect: false },
           layout: { padding: { bottom: 28 } }, // spazio per le label ruotate
           plugins: {
-            legend: { position: 'top' },
+            legend: {
+              position: 'top',
+              labels: { color: chartColors.text }
+            },
             tooltip: { mode: 'index', intersect: false }
           },
           scales: {
             x: {
-              title: { display: true, text: 'Data' },
               ticks: {
                 maxRotation: 45,
                 minRotation: 45,
-                autoSkip: true
-              }
+                autoSkip: true,
+                color: chartColors.text
+              },
+              title: {
+                display: true,
+                text: 'Data',
+                color: chartColors.text
+              },
+              grid: { color: chartColors.grid }
             },
-            y: { title: { display: true, text: 'Punteggio (cumulativo)' }, beginAtZero: true }
+            y: {
+              ticks: { color: chartColors.text },
+              title: {
+                display: true,
+                text: 'Elo cumulativo',
+                color: chartColors.text
+              },
+              grid: { color: chartColors.grid },
+              beginAtZero: false
+            }
           }
         }
       });
+      window.playersChartInstance = chartInstance;
     }
 
     // toggle sul pulsante
@@ -499,10 +558,10 @@ async function displayStatistics(matches) {
         if (wrap.style.display === 'none' || wrap.style.display === '') {
           wrap.style.display = 'block';
           // renderizza usando le partite passate alla funzione; se non sono state passate, ricava da DB
-          if (matches && matches.length) {
+          if (Array.isArray(matches)) {
             renderPlayersChart(matches);
           } else {
-            // fetch matches from Firestore (async)
+            // Recupera le partite da Supabase.
             db.collection('matches').orderBy('data_partita', 'asc').get().then(snapshot => {
               const all = snapshot.docs.map(d => d.data());
               renderPlayersChart(all);
@@ -518,6 +577,3 @@ async function displayStatistics(matches) {
 
     // ...rest of displayStatistics...
 }
-
-// Call displayStatistics when the page loads
-window.onload = displayStatistics;

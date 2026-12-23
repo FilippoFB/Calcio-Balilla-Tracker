@@ -54,50 +54,30 @@ function renderPlayersList() {
   `).join('');
 }
 
-// --- shared card style + helper per rendering (usato da drawTeams e drawTeamsInfame) ---
-const CARD_STYLE_SHARED = `
-  display:flex;
-  flex-direction:column;
-  justify-content:center;
-  align-items:flex-start;
-  gap:0.35rem;
-  box-sizing:border-box;
-  padding:0.8rem;
-  border-radius:8px;
-  background:#fff;
-  border:1px solid #eee;
-  flex: 0 1 calc(50% - 0.8rem);
-  max-width: calc(50% - 0.8rem);
-  min-width: 220px;
-  height:100px;
-  margin-top:1rem;
-`;
-
-const TITLE_STYLE_SHARED = `margin:0 0 0.4em 0;font-size:1.05em;`;
-const ROLE_STYLE_SHARED = `margin:0;font-size:0.95em;`;
-
 function printTeam(title, att, dif, colore) {
-  const colorStyle = colore
-    ? (colore.toLowerCase().includes('rosso') ? '#d32f2f' : (colore.toLowerCase().includes('blu') ? '#1976d2' : '#666'))
-    : '#000';
+  const teamClass = colore && colore.toLowerCase().includes('rosso')
+    ? 'team-card-red'
+    : colore && colore.toLowerCase().includes('blu')
+      ? 'team-card-blue'
+      : '';
+
   return `
-    <div class="team-card" style="${CARD_STYLE_SHARED}">
-      <h4 style="${TITLE_STYLE_SHARED}color:${colorStyle};">${escapeHtml(title)}</h4>
-      <div style="${ROLE_STYLE_SHARED}">Attaccante: <strong>${escapeHtml(att || '')}</strong></div>
-      <div style="${ROLE_STYLE_SHARED}">Difensore: <strong>${escapeHtml(dif || '')}</strong></div>
+    <div class="team-card ${teamClass}">
+      <h4>${escapeHtml(title)}</h4>
+      <p>Attaccante: <strong>${escapeHtml(att || '')}</strong></p>
+      <p>Difensore: <strong>${escapeHtml(dif || '')}</strong></p>
     </div>
   `;
 }
 
 function printReserve(name) {
   return `
-    <div class="team-card" style="${CARD_STYLE_SHARED}">
-      <h4 style="${TITLE_STYLE_SHARED}color:#666;">Giocatore di Riserva</h4>
-      <div style="${ROLE_STYLE_SHARED}">${escapeHtml(name)}</div>
+    <div class="team-card">
+      <h4>Giocatore di Riserva</h4>
+      <p>${escapeHtml(name)}</p>
     </div>
   `;
 }
-// --- fine shared helpers ---
 
 function drawTeams() {
   const checked = Array.from(document.querySelectorAll('.player-checkbox:checked')).map(cb => cb.value);
@@ -129,7 +109,7 @@ function drawTeams() {
     html += printReserve(last);
   }
 
-  resultDiv.innerHTML = `<div style="display:flex;flex-wrap:wrap;gap:0.8rem;align-items:flex-start;justify-content:center;margin-top:1rem;">${html}</div>`;
+  resultDiv.innerHTML = `<div class="team-results-grid">${html}</div>`;
   if (!document.getElementById('teams-result')) document.body.appendChild(resultDiv);
 }
 
@@ -199,12 +179,14 @@ async function computePlayerRoleStats(campId = null, playersList = null) {
     }
   });
 
-  // calcola score semplice (win - loss)
+  const eloResult = typeof window.calculateEloRatings === 'function'
+    ? window.calculateEloRatings(matches)
+    : null;
+
   Object.keys(stats).forEach(p => {
-    const s = stats[p];
-    const win = (s.attWin || 0) + (s.difWin || 0);
-    const loss = (s.attLoss || 0) + (s.difLoss || 0);
-    s.score = win - loss;
+    stats[p].score = eloResult && eloResult.ratings[p]
+      ? eloResult.ratings[p]
+      : 1000;
   });
 
   return stats;
@@ -219,11 +201,16 @@ async function drawTeamsInfame() {
     return;
   }
 
-  const campId = document.getElementById('campionato-select')?.value || null;
+  const campionatoSelect = document.getElementById('campionato-select');
+  const campId = campionatoSelect ? campionatoSelect.value : null;
   const roleStats = await computePlayerRoleStats(campId, players);
 
   // ordina per forza: score desc
-  players.sort((a,b) => (roleStats[b]?.score || 0) - (roleStats[a]?.score || 0));
+  players.sort((a, b) => {
+    const scoreA = roleStats[a] ? roleStats[a].score : 0;
+    const scoreB = roleStats[b] ? roleStats[b].score : 0;
+    return scoreB - scoreA;
+  });
 
   // coppia strongest <-> weakest
   const n = players.length;
@@ -278,7 +265,7 @@ async function drawTeamsInfame() {
   }
 
   const resultDiv = document.getElementById('teams-result') || document.createElement('div');
-  resultDiv.innerHTML = `<div style="display:flex;flex-wrap:wrap;gap:0.8rem;align-items:flex-start;justify-content:center;margin-top:1rem;">${teamCards.join('')}${reserveHtml}</div>`;
+  resultDiv.innerHTML = `<div class="team-results-grid">${teamCards.join('')}${reserveHtml}</div>`;
   if (!document.getElementById('teams-result')) document.body.appendChild(resultDiv);
 }
 

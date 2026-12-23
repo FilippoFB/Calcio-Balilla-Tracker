@@ -114,22 +114,22 @@ async function openEditMatchesModal() {
   // costruisco modale
   const modal = document.createElement('div');
   modal.id = 'edit-matches-modal';
-  Object.assign(modal.style, { position:'fixed', inset:'0', background:'rgba(0,0,0,0.35)', display:'flex', alignItems:'center', justifyContent:'center', zIndex:'11000', overflow:'auto', padding:'2rem' });
+  modal.className = 'modal-backdrop edit-matches-modal';
 
   const box = document.createElement('div');
-  Object.assign(box.style, { background:'#fff', borderRadius:'10px', padding:'1rem', width:'min(1200px,100%)', boxSizing:'border-box' });
+  box.className = 'modal-card edit-matches-card';
 
   box.innerHTML = `
-    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:0.6rem;">
+    <div class="modal-header">
       <h3 style="margin:0">Modifica / Elimina partite</h3>
       <div>
-        <button id="close-edit-matches" class="btn-primary" style="background:#888">Chiudi</button>
+        <button id="close-edit-matches" class="secondary-button">Chiudi</button>
       </div>
     </div>
-    <div style="max-height:60vh;overflow:auto;">
-      <table style="width:100%;border-collapse:collapse;">
+    <div class="edit-matches-table-wrap">
+      <table class="edit-matches-table">
         <thead>
-          <tr style="background:#f5f5f5">
+          <tr>
             <th>Data</th>
             <th>Rosso Att</th>
             <th>Rosso Dif</th>
@@ -151,9 +151,11 @@ async function openEditMatchesModal() {
               <td><input type="text" class="edit-blu-dif" value="${escapeHtml(m.blu_dif || '')}" /></td>
               <td><input type="number" min="0" class="edit-gol-rosso" value="${m.gol_rosso != null ? m.gol_rosso : 0}" style="width:5ch" /></td>
               <td><input type="number" min="0" class="edit-gol-blu" value="${m.gol_blu != null ? m.gol_blu : 0}" style="width:5ch" /></td>
-              <td style="white-space:nowrap">
-                <button class="save-match-btn btn-primary" style="margin-right:0.4em">Salva</button>
-                <button class="delete-match-btn" style="background:#d32f2f;color:#fff;border:none;padding:0.4em 0.6em;border-radius:6px">Elimina</button>
+              <td>
+                <div class="edit-actions">
+                  <button class="save-match-btn btn-primary">Salva</button>
+                  <button class="delete-match-btn danger-button">Elimina</button>
+                </div>
               </td>
             </tr>`; }).join('')}
 
@@ -192,7 +194,7 @@ async function openEditMatchesModal() {
       if (!dateVal) { alert('Seleziona la data.'); return; }
 
       try {
-        // aggiorna Firestore: data_partita come ISO
+        // Aggiorna Supabase: data_partita come ISO.
         await db.collection('matches').doc(id).update({
           rosso_att: rossoAtt,
           rosso_dif: rossoDif,
@@ -233,7 +235,7 @@ document.addEventListener('DOMContentLoaded', () => {
   if (editMatchesBtn) editMatchesBtn.addEventListener('click', openEditMatchesModal);
 });
 
-// Function to fetch matches from Firestore
+// Function to fetch matches from Supabase
 const fetchMatches = async () => {
     const snapshot = await db.collection('matches').orderBy('data_partita', 'desc').get();
     return snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));

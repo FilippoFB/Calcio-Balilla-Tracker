@@ -2,7 +2,7 @@
 
 ## Descrizione
 
-Il Tracker Calcio Balilla è una web app per registrare, gestire e analizzare le partite di calcio balilla. I dati vengono salvati su Firebase Firestore e l’interfaccia offre statistiche avanzate, grafici, gestione giocatori e funzioni di estrazione casuale delle squadre.
+Il Tracker Calcio Balilla è una web app per registrare, gestire e analizzare le partite di calcio balilla. I dati vengono salvati su Supabase e l’interfaccia offre statistiche Elo, grafici, gestione giocatori e funzioni di estrazione casuale delle squadre.
 
 ## Funzionalità principali
 
@@ -12,9 +12,14 @@ Il Tracker Calcio Balilla è una web app per registrare, gestire e analizzare le
 - **Swap Rapido**: Pulsanti per scambiare ruoli tra attaccante/difensore e per invertire i colori delle squadre nel form di inserimento.
 - **Storico Partite con Paginazione**: Visualizzazione delle partite salvate in tabelle paginabili, ogni pagina mostra le partite degli ultimi 5 giorni.
 - **Statistiche Avanzate**:
-  - Classifica giocatori con ranking, vittorie/sconfitte in attacco/difesa, percentuali e partite giocate.
+  - Classifica giocatori con rating Elo, vittorie/sconfitte in attacco/difesa, percentuali e partite giocate.
   - Classifica squadre (coppie di giocatori e ruoli) per numero di vittorie.
-  - Grafici dinamici (torta, barre) sulle statistiche principali.
+  - Grafico dell'evoluzione Elo dei giocatori.
+- **Insights e Previsioni**:
+  - Scheda giocatore con forma recente, ruolo migliore, compagno preferito e nemesi.
+  - Confronto testa a testa tra due giocatori.
+  - Simulatore Elo per prevedere la squadra favorita nella prossima partita.
+  - Curiosità goliardiche su vittorie, presenze e ruoli.
 - **Tema Responsive e Automatico**: Interfaccia adattiva per PC e smartphone, con supporto automatico a tema chiaro/scuro in base alle impostazioni del dispositivo.
 
 ## Struttura del progetto
@@ -28,6 +33,9 @@ calcio-balilla-tracker
 │   ├── stats.js          # Analisi statistiche e grafici
 │   ├── ui.js             # Gestione interfaccia e paginazione storico
 │   └── teams.js          # Gestione giocatori e estrazione squadre
+├── supabase
+│   └── migrations
+│       └── 001_initial_schema.sql # Tabelle matches/championship e policy RLS
 ├── styles
 │   └── main.css          # Stili CSS
 ├── index.html            # Pagina principale dell'applicazione
@@ -61,7 +69,8 @@ calcio-balilla-tracker
 
 ## Note tecniche
 
-- **Firebase**: Configura le tue chiavi Firebase in `app.js` per abilitare il salvataggio dati.
+- **Supabase**: Configura URL e anon key in `scripts/app.js`, poi applica `supabase/migrations/001_initial_schema.sql`.
+- **Elo**: Il rating iniziale è 1000 e il K-factor è 32. Ogni giocatore viene aggiornato usando la media Elo dei due avversari.
 - **Grafici**: I grafici sono realizzati con [Chart.js](https://www.chartjs.org/).
 - **Mobile friendly**: L’interfaccia si adatta automaticamente a smartphone e tablet.
 - **Dati persistenti**: I giocatori aggiunti vengono salvati in locale e sincronizzati con i form.
