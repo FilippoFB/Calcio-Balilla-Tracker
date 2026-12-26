@@ -79,38 +79,229 @@ function printReserve(name) {
   `;
 }
 
-function drawTeams() {
+function getDrawnTeamValues() {
+  const red = document.querySelector('.team-card-red');
+  const blue = document.querySelector('.team-card-blue');
+  if (!red || !blue) return null;
+
+  const readPlayer = (card, role) => {
+    const paragraph = Array.from(card.querySelectorAll('p'))
+      .find(item => item.textContent.startsWith(role));
+    const strong = paragraph ? paragraph.querySelector('strong') : null;
+    const player = strong ? strong.textContent.trim() : '';
+    return player.replace(/ \(forzato\)$/i, '');
+  };
+
+  return {
+    redAtt: readPlayer(red, 'Attaccante'),
+    redDif: readPlayer(red, 'Difensore'),
+    blueAtt: readPlayer(blue, 'Attaccante'),
+    blueDif: readPlayer(blue, 'Difensore')
+  };
+}
+
+function getDrawnTeamsData() {
+  const resultDiv = document.getElementById('teams-result');
+  if (!resultDiv) return null;
+
+  const cards = Array.from(resultDiv.querySelectorAll('.team-card'));
+  const teams = cards
+    .filter(card => {
+      const heading = card.querySelector('h4');
+      return !heading || heading.textContent !== 'Giocatore di Riserva';
+    })
+    .map((card, index) => {
+      const heading = card.querySelector('h4');
+      const title = heading ? heading.textContent : `Squadra ${index + 1}`;
+      const paragraphs = Array.from(card.querySelectorAll('p'));
+      const attParagraph = paragraphs.find(item =>
+        item.textContent.startsWith('Attaccante')
+      );
+      const difParagraph = paragraphs.find(item =>
+        item.textContent.startsWith('Difensore')
+      );
+      const attStrong = attParagraph ? attParagraph.querySelector('strong') : null;
+      const difStrong = difParagraph ? difParagraph.querySelector('strong') : null;
+      const att = attStrong ? attStrong.textContent.trim() : '';
+      const dif = difStrong ? difStrong.textContent.trim() : '';
+      return {
+        id: `team-${index}`,
+        title,
+        att: att.replace(/ \(forzato\)$/i, ''),
+        dif: dif.replace(/ \(forzato\)$/i, '')
+      };
+    });
+
+  const reserveCard = cards.find(card =>
+    card.querySelector('h4') &&
+    card.querySelector('h4').textContent === 'Giocatore di Riserva'
+  );
+  const reserveParagraph = reserveCard ? reserveCard.querySelector('p') : null;
+  const reserve = reserveParagraph ? reserveParagraph.textContent.trim() : '';
+
+  return { teams, reserve };
+}
+
+function renderUseTeamsButton() {
+  const resultDiv = document.getElementById('teams-result');
+  if (!resultDiv) return;
+
+  const values = getDrawnTeamValues();
+  if (!values) return;
+
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.id = 'use-teams-btn';
+  button.className = 'btn-primary use-teams-btn';
+  button.textContent = 'Usa queste squadre per la partita';
+  button.addEventListener('click', () => {
+    const fields = {
+      rosso_att: values.redAtt,
+      rosso_dif: values.redDif,
+      blu_att: values.blueAtt,
+      blu_dif: values.blueDif
+    };
+
+    Object.entries(fields).forEach(([id, value]) => {
+      const select = document.getElementById(id);
+      if (select) select.value = value;
+    });
+
+    const matchTab = document.getElementById('tab-match');
+    if (matchTab) matchTab.click();
+  });
+
+  resultDiv.appendChild(button);
+
+  const saveButton = document.createElement('button');
+  saveButton.type = 'button';
+  saveButton.className = 'secondary-button use-teams-btn';
+  saveButton.textContent = 'Salva come estrazione del giorno';
+  saveButton.addEventListener('click', async () => {
+    const data = getDrawnTeamsData();
+    if (!data || data.teams.length < 2) {
+      alert('Non è possibile salvare questa estrazione.');
+      return;
+    }
+
+    try {
+      await window.saveDailyDraw(data.teams, data.reserve);
+      alert('Estrazione salvata per oggi.');
+    } catch (error) {
+      console.error(error);
+      alert(`Errore salvataggio estrazione: ${error.message || error}`);
+    }
+  });
+  resultDiv.appendChild(saveButton);
+}
+
+function recordExtraction(type, timestamp) {
+  if (typeof window.recordTeamExtraction === 'function') {
+    window.recordTeamExtraction(type, timestamp);
+  }
+}
+
+function shufflePlayers(players) {
+  const shuffled = players.slice();
+  for (let index = shuffled.length - 1; index > 0; index -= 1) {
+    const randomIndex = Math.floor(Math.random() * (index + 1));
+    [shuffled[index], shuffled[randomIndex]] =
+      [shuffled[randomIndex], shuffled[index]];
+  }
+  return shuffled;
+}
+
+function teamPlayerKey(att, dif) {
+  return [att, dif].sort().join('|');
+}
+
+function hasPreviousTeam(teams, previousTeams) {
+  const previousKeys = new Set(previousTeams.map(team =>
+    teamPlayerKey(team.att, team.dif)
+  ));
+  return teams.some(team =>
+    previousKeys.has(teamPlayerKey(team.att, team.dif))
+  );
+}
+
+function buildRandomTeams(players, previousTeams = []) {
+  const previous = Array.isArray(previousTeams) ? previousTeams : [];
+
+  for (let attempt = 0; attempt < 500; attempt += 1) {
+    const shuffled = shufflePlayers(players);
+    const teams = [];
+    const numTeams = Math.floor(shuffled.length / 2);
+
+    for (let index = 0; index < numTeams; index += 1) {
+      teams.push({
+        att: shuffled[index * 2],
+        dif: shuffled[index * 2 + 1]
+      });
+    }
+
+    if (!hasPreviousTeam(teams, previous)) return teams;
+  }
+
+  for (let offset = 1; offset < players.length; offset += 1) {
+    const rotated = players.slice(offset).concat(players.slice(0, offset));
+    const teams = [];
+    for (let index = 0; index < Math.floor(rotated.length / 2); index += 1) {
+      teams.push({
+        att: rotated[index * 2],
+        dif: rotated[index * 2 + 1]
+      });
+    }
+    if (!hasPreviousTeam(teams, previous)) return teams;
+  }
+
+  return [];
+}
+
+async function drawTeams(startedAt = new Date().toISOString()) {
   const checked = Array.from(document.querySelectorAll('.player-checkbox:checked')).map(cb => cb.value);
   const resultDiv = document.getElementById('teams-result') || document.createElement('div');
   const n = checked.length;
   if (n < 4) {
     resultDiv.innerHTML = "<p>Servono almeno 4 giocatori!</p>";
     if (!document.getElementById('teams-result')) document.body.appendChild(resultDiv);
-    return;
+    recordExtraction('standard', startedAt);
+    return false;
   }
 
-  const shuffled = checked.slice().sort(() => Math.random() - 0.5);
+  let previousTeams = [];
+  if (typeof window.getPreviousDailyDraw === 'function') {
+    const previousDraw = await window.getPreviousDailyDraw();
+    previousTeams = previousDraw && Array.isArray(previousDraw.teams)
+      ? previousDraw.teams
+      : [];
+  }
+
+  const randomTeams = buildRandomTeams(checked, previousTeams);
+  if (!randomTeams.length) {
+    throw new Error('Non è possibile creare una nuova combinazione diversa dall’estrazione precedente.');
+  }
+
   let html = "";
 
-  const numTeams = Math.floor(n / 2);
-
-  for (let i = 0; i < numTeams; i++) {
-    const att = shuffled[i * 2];
-    const dif = shuffled[i * 2 + 1];
+  randomTeams.forEach((team, i) => {
     let title, colore;
     if (i === 0) { title = 'Squadra Rossa'; colore = 'Rosso'; }
     else if (i === 1) { title = 'Squadra Blu'; colore = 'Blu'; }
     else { title = `Squadra ${i+1}`; colore = null; }
-    html += printTeam(title, att, dif, colore);
-  }
+    html += printTeam(title, team.att, team.dif, colore);
+  });
 
   if (n % 2 === 1) {
-    const last = shuffled[n - 1];
+    const used = new Set(randomTeams.flatMap(team => [team.att, team.dif]));
+    const last = checked.find(player => !used.has(player));
     html += printReserve(last);
   }
 
   resultDiv.innerHTML = `<div class="team-results-grid">${html}</div>`;
   if (!document.getElementById('teams-result')) document.body.appendChild(resultDiv);
+  renderUseTeamsButton();
+  recordExtraction('standard', startedAt);
+  return true;
 }
 
 // funzione per sincronizzare localStorage con players.js (defaults)
@@ -192,13 +383,14 @@ async function computePlayerRoleStats(campId = null, playersList = null) {
   return stats;
 }
 
-async function drawTeamsInfame() {
+async function drawTeamsInfame(startedAt = new Date().toISOString()) {
   // usa solo i giocatori selezionati nella lista (come drawTeams)
   const checked = Array.from(document.querySelectorAll('.player-checkbox:checked')).map(cb => cb.value);
   const players = checked.slice();
   if (!players || players.length < 4) {
     alert('Servono almeno 4 giocatori per eseguire l\'estrazione "infame".');
-    return;
+    recordExtraction('infame', startedAt);
+    return false;
   }
 
   const campionatoSelect = document.getElementById('campionato-select');
@@ -212,13 +404,11 @@ async function drawTeamsInfame() {
     return scoreB - scoreA;
   });
 
-  // coppia strongest <-> weakest
+  // Accosta il più forte al più debole, il secondo forte al secondo debole.
   const n = players.length;
   const pairs = [];
-  for (let i = 0; i < Math.floor(n/2); i++) {
-    const strong = players[i];
-    const weak = players[n - 1 - i];
-    pairs.push([strong, weak]);
+  for (let i = 0; i < Math.floor(n / 2); i++) {
+    pairs.push([players[i], players[n - 1 - i]]);
   }
 
   // crea HTML per le squadre usando gli stessi helpers estetici
@@ -260,13 +450,16 @@ async function drawTeamsInfame() {
   // se dispari, la persona rimanente è riserva
   let reserveHtml = '';
   if (players.length % 2 === 1) {
-    const last = players[Math.floor(n/2)];
+    const last = players[Math.floor(n / 2)];
     reserveHtml = printReserve(last);
   }
 
   const resultDiv = document.getElementById('teams-result') || document.createElement('div');
   resultDiv.innerHTML = `<div class="team-results-grid">${teamCards.join('')}${reserveHtml}</div>`;
   if (!document.getElementById('teams-result')) document.body.appendChild(resultDiv);
+  renderUseTeamsButton();
+  recordExtraction('infame', startedAt);
+  return true;
 }
 
 // bind del nuovo pulsante (DOMContentLoaded)
@@ -275,7 +468,14 @@ document.addEventListener('DOMContentLoaded', () => {
   if (infameBtn) infameBtn.addEventListener('click', () => {
     // mostra conferma per chiarezza
     if (confirm('Eseguire estrazione "infame"? Verranno abbinati i più forti con i più deboli.')) {
-      drawTeamsInfame();
+      const startedAt = new Date().toISOString();
+      drawTeamsInfame(startedAt).catch(error => {
+        console.error(error);
+        recordExtraction('infame', startedAt);
+        alert(`Errore estrazione: ${error.message || error}`);
+      });
+    } else {
+      recordExtraction('infame', new Date().toISOString());
     }
   });
 });
@@ -288,7 +488,13 @@ document.addEventListener('DOMContentLoaded', () => {
   renderPlayersList();
 
   const drawBtn = document.getElementById('draw-teams-btn');
-  if (drawBtn) drawBtn.addEventListener('click', drawTeams);
+  if (drawBtn) drawBtn.addEventListener('click', () => {
+    drawTeams(new Date().toISOString()).catch(error => {
+      console.error(error);
+      recordExtraction('standard', new Date().toISOString());
+      alert(`Errore estrazione: ${error.message || error}`);
+    });
+  });
 
   // collega il pulsante di sincronizzazione (se presente nel DOM)
   const syncBtn = document.getElementById('sync-players-btn');

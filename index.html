@@ -18,10 +18,13 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <script src="scripts/players.js"></script>
   <script src="scripts/app.js" defer></script>
+  <script src="scripts/daily-draw.js" defer></script>
   <script src="scripts/stats.js" defer></script>
   <script src="scripts/ui.js" defer></script>
   <script src="scripts/teams.js" defer></script>
   <script src="scripts/insights.js" defer></script>
+  <script src="scripts/admin.js" defer></script>
+  <script src="scripts/owl.js" defer></script>
 </head>
 <body>
   <header class="app-header">
@@ -73,6 +76,10 @@
           aria-selected="false" aria-controls="panel-teams" data-tab-target="panel-teams">
           <span aria-hidden="true">◉</span> Squadre
         </button>
+        <button type="button" id="tab-owl" class="tab-button" role="tab"
+          aria-selected="false" aria-controls="panel-owl" data-tab-target="panel-owl">
+          <span aria-hidden="true">🦉</span> Owl club
+        </button>
         <button type="button" id="tab-settings" class="tab-button" role="tab"
           aria-selected="false" aria-controls="panel-settings" data-tab-target="panel-settings">
           <span aria-hidden="true">⚙</span> Impostazioni
@@ -96,6 +103,29 @@
       </div>
 
       <form id="match-form">
+        <div class="match-daily-draw">
+          <div>
+            <strong>Usa l'estrazione salvata del giorno</strong>
+            <p id="match-daily-status">Caricamento estrazione...</p>
+          </div>
+          <label>Squadra estratta
+            <select id="match-daily-team" disabled>
+              <option value="">Nessuna estrazione salvata</option>
+            </select>
+          </label>
+          <label>Assegna a
+            <select id="match-daily-color">
+              <option value="red">Squadra rossa</option>
+              <option value="blue">Squadra blu</option>
+            </select>
+          </label>
+          <div id="match-daily-preview" class="daily-team-preview"
+            aria-live="polite"></div>
+          <button type="button" id="apply-daily-team-btn"
+            class="secondary-button" disabled>
+            Usa squadra
+          </button>
+        </div>
         <div class="foosball-pitch">
           <div class="pitch-line" aria-hidden="true"></div>
           <div class="pitch-circle" aria-hidden="true"></div>
@@ -325,7 +355,141 @@
           </button>
         </div>
       </form>
+      <div id="teams-daily-status" class="teams-daily-status" aria-live="polite">
+        Controllo estrazione salvata del giorno...
+      </div>
+      <div id="teams-daily-preview" class="teams-daily-preview"></div>
       <div id="teams-result"></div>
+    </section>
+
+    <section id="panel-owl" class="tab-panel content-panel" role="tabpanel"
+      aria-labelledby="tab-owl" hidden>
+      <div class="section-heading">
+        <div>
+          <span class="eyebrow">Gioco virtuale</span>
+          <h2>Owl club</h2>
+          <p class="section-description">
+            Ogni scommessa si chiude alla prima partita successiva in cui partecipa
+            il giocatore selezionato.
+          </p>
+        </div>
+      </div>
+
+      <div id="owl-identity" class="owl-identity-card">
+        <h3>Chi sei?</h3>
+        <p>Seleziona il tuo nome. La scelta verrà ricordata su questo browser.</p>
+        <label for="owl-player-select">Giocatore
+          <select id="owl-player-select"></select>
+        </label>
+        <button type="button" id="owl-player-confirm" class="btn-primary">
+          Entra nell'Owl club
+        </button>
+      </div>
+
+      <div id="owl-dashboard" hidden>
+        <div class="owl-player-bar">
+          <div>
+            <span>Giocatore selezionato</span>
+            <strong id="owl-selected-player"></strong>
+          </div>
+          <button type="button" id="owl-change-player" class="secondary-button">
+            Cambia giocatore
+          </button>
+        </div>
+
+        <div class="owl-grid">
+          <article class="owl-card owl-balance-card">
+            <span class="owl-card-label">Saldo disponibile</span>
+            <strong id="owl-balance">0</strong>
+            <span>gufi</span>
+          </article>
+
+          <article class="owl-card">
+            <h3>Scommetti sulla prossima partita</h3>
+            <form id="owl-bet-form" class="owl-form">
+              <label>Tipo di scommessa
+                <select id="owl-market-type" required>
+                  <option value="player_result">Vittoria/sconfitta giocatore</option>
+                  <option value="exact_score">Risultato esatto</option>
+                  <option value="total_goals">Numero totale di gol</option>
+                  <option value="team_result">Vittoria/sconfitta squadra</option>
+                </select>
+              </label>
+              <div id="owl-market-fields"></div>
+              <div id="owl-market-explanation" class="owl-market-explanation"
+                aria-live="polite"></div>
+              <label>Puntata
+                <input type="number" id="owl-stake" min="1" step="1" value="100" required>
+              </label>
+              <p class="owl-payout">Quota dinamica Elo: <strong id="owl-current-odds">2.00×</strong></p>
+              <button type="submit" class="btn-primary">Piazza scommessa</button>
+            </form>
+          </article>
+
+          <article class="owl-card">
+            <h3>Acquista gufi con Elo</h3>
+            <p>Disponibile: <strong id="owl-available-elo">0</strong> punti Elo.</p>
+            <p>Prezzo: <strong id="owl-elo-price">25</strong> Elo per gufo.</p>
+            <form id="owl-buy-form" class="owl-form">
+              <label>Gufi da acquistare
+                <input type="number" id="owl-buy-gufi" min="1" step="1" value="100" required>
+              </label>
+              <p id="owl-buy-cost">Costo: 0 Elo</p>
+              <button type="submit" class="btn-primary">Acquista gufi</button>
+            </form>
+          </article>
+        </div>
+
+        <article class="owl-card owl-history-card">
+          <h3>Le tue scommesse</h3>
+          <div class="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Data</th>
+                  <th>Giocatore</th>
+                  <th>Previsione</th>
+                  <th>Puntata</th>
+                  <th>Stato</th>
+                </tr>
+              </thead>
+              <tbody id="owl-bets-list"></tbody>
+            </table>
+          </div>
+        </article>
+
+        <article class="owl-card owl-history-card">
+          <h3>Scommesse di tutti i giocatori</h3>
+          <div class="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Data</th>
+                  <th>Scommettitore</th>
+                  <th>Mercato</th>
+                  <th>Previsione</th>
+                  <th>Puntata</th>
+                  <th>Quota</th>
+                  <th>Stato</th>
+                </tr>
+              </thead>
+              <tbody id="owl-public-bets-list"></tbody>
+            </table>
+          </div>
+        </article>
+
+        <div class="owl-leaderboard-grid">
+          <article class="owl-card">
+            <h3>Più gufi</h3>
+            <div id="owl-balance-leaderboard"></div>
+          </article>
+          <article class="owl-card">
+            <h3>Più precise</h3>
+            <p class="owl-leaderboard-note">Classifica su almeno 3 scommesse chiuse.</p>
+            <div id="owl-accuracy-leaderboard"></div>
+          </article>
+        </div>
+      </div>
     </section>
 
     <section id="panel-settings" class="tab-panel content-panel" role="tabpanel"
@@ -352,12 +516,21 @@
             Modifica partite
           </button>
         </article>
+        <article class="setting-card">
+          <h3>Area amministratore</h3>
+          <button id="admin-btn" class="secondary-button" type="button">
+            Admin
+          </button>
+        </article>
       </div>
     </section>
   </main>
 
   <footer>
-    <p>Calcio Balilla Tracker · Elo 1000 · K-factor 32</p>
+    <p>
+      Calcio Balilla Tracker · <span id="tracker-version">v2.1</span>
+      · K-factor <span id="tracker-k-factor">32</span>
+    </p>
   </footer>
 </body>
 </html>

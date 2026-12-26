@@ -257,7 +257,12 @@ function updatePlayerSelects() {
 document.addEventListener('DOMContentLoaded', () => {
   updatePlayerSelects();
   // called whenever teams.js updates the players list
-  window.onPlayersUpdated = () => updatePlayerSelects();
+  window.onPlayersUpdated = list => {
+    updatePlayerSelects();
+    if (typeof window.refreshOwlPlayers === 'function') {
+      window.refreshOwlPlayers(list);
+    }
+  };
 });
 
 // Call displayMatches to show matches on page load

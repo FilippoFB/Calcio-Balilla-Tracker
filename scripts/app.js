@@ -1,5 +1,8 @@
 const SUPABASE_URL = 'https://kmhrtemngtqwwxbslqip.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_kMj0edpjsMIAr2s9YJdm1Q_xSra5u21';
+const TRACKER_RELEASE_API =
+  'https://api.github.com/repos/FilippoFB/Calcio-Balilla-Tracker/releases/latest';
+const TRACKER_VERSION_FALLBACK = 'v2.1';
 
 if (!window.supabase || typeof window.supabase.createClient !== 'function') {
   throw new Error('Supabase JS non disponibile.');
@@ -77,6 +80,9 @@ class SupabaseCollectionQuery {
 window.db = {
   collection(table) {
     return new SupabaseCollectionQuery(table);
+  },
+  rpc(functionName, args = {}) {
+    return supabaseClient.rpc(functionName, args);
   }
 };
 
@@ -189,13 +195,21 @@ function setupMatchForm() {
     }
 
     try {
-      await window.db.collection('matches').add(values);
+      const match = await window.db.collection('matches').add(values);
       alert('Partita salvata!');
       form.elements.gol_rosso.value = '0';
       form.elements.gol_blu.value = '0';
       await updateStatistics();
       if (typeof window.displayMatches === 'function') {
         await window.displayMatches();
+      }
+      if (typeof window.settleOwlBets === 'function') {
+        try {
+          await window.settleOwlBets(match.id);
+        } catch (settlementError) {
+          console.error(settlementError);
+          alert('Partita salvata, ma la chiusura delle scommesse Owl club è fallita.');
+        }
       }
     } catch (error) {
       console.error(error);
@@ -390,6 +404,37 @@ function setupChampionshipModal() {
   });
 }
 
+async function setupFooter() {
+  const version = document.getElementById('tracker-version');
+  const kFactor = document.getElementById('tracker-k-factor');
+
+  if (version) {
+    version.textContent = TRACKER_VERSION_FALLBACK;
+    try {
+      const response = await fetch(TRACKER_RELEASE_API, {
+        headers: { Accept: 'application/vnd.github+json' }
+      });
+      if (!response.ok) {
+        throw new Error(`GitHub release HTTP ${response.status}`);
+      }
+      const release = await response.json();
+      if (!release.tag_name) {
+        throw new Error('Tag della release GitHub non disponibile.');
+      }
+      version.textContent = release.tag_name;
+    } catch (error) {
+      console.error('Errore caricamento versione GitHub', error);
+    }
+  }
+
+  if (kFactor) {
+    const factor = typeof window.getEloKFactor === 'function'
+      ? window.getEloKFactor()
+      : 32;
+    kFactor.textContent = factor;
+  }
+}
+
 function setupTheme() {
   const toggle = document.getElementById('theme-toggle');
   if (!toggle) return;
@@ -480,6 +525,7 @@ function setupTabs() {
 
 document.addEventListener('DOMContentLoaded', async () => {
   setupTheme();
+  setupFooter();
   setupTabs();
   setupMatchForm();
   setupTeamSwaps();

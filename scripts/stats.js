@@ -1,6 +1,8 @@
 const ELO_INITIAL_RATING = 1000;
 const ELO_K_FACTOR = 32;
 
+window.getEloKFactor = () => ELO_K_FACTOR;
+
 function calculateEloRatings(matches) {
     const sortedMatches = matches.slice().sort(
         (a, b) => new Date(a.data_partita) - new Date(b.data_partita)
